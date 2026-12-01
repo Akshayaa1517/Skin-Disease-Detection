@@ -2,5 +2,8 @@
   "name": "skin-disease-detection",
   "version": "1.0.0",
   "private": true,
-  "description": "Browser-based skin lesion segmentation demo using K-means"
+  "description": "Browser-based skin lesion segmentation demo using K-means",
+  "scripts": {
+    "build": "mkdir -p public && cp index.html public/index.html"
+  }
 }
