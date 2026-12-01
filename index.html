@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Skin Lesion K-means Demo</title>
+<style>
+:root{--bg:#fafaf8;--fg:#1d1d1b;--mut:#6b6b66;--card:#fff;--bd:#e2e1dc;--ac:#0f766e;--warn:#92400e;--warnbg:#fef3c7;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161615;--fg:#ececea;--mut:#a1a19b;--card:#21211f;--bd:#383835;--ac:#2dd4bf;--warn:#fcd34d;--warnbg:#3a2f0b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#161615;--fg:#ececea;--mut:#a1a19b;--card:#21211f;--bd:#383835;--ac:#2dd4bf;--warn:#fcd34d;--warnbg:#3a2f0b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.5rem;margin:0 0 4px}
+p.sub{color:var(--mut);margin:0 0 16px}
+.warn{background:var(--warnbg);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:.88rem;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:16px}
+#drop{border:2px dashed var(--bd);border-radius:12px;padding:28px 12px;text-align:center;cursor:pointer;color:var(--mut)}
+#drop.over{border-color:var(--ac);color:var(--fg)}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px}
+button{background:var(--ac);color:var(--bg);border:0;border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
+button.alt{background:transparent;color:var(--fg);border:1px solid var(--bd)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.grid figure{margin:0}
+.grid canvas{width:100%;height:auto;border-radius:8px;border:1px solid var(--bd);image-rendering:pixelated;background:var(--bg)}
+figcaption{font-size:.82rem;color:var(--mut);margin-top:4px;text-align:center}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{border:1px solid var(--bd);border-radius:8px;padding:10px}
+.stat b{display:block;font-size:1.25rem}
+.stat span{font-size:.8rem;color:var(--mut)}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px;border:1px solid var(--bd)}
+#verdict{font-size:1.05rem;margin:0 0 12px}
+.hidden{display:none}
+h2{font-size:1.05rem;margin:0 0 4px}.mut{color:var(--mut);font-size:.85rem;margin:0 0 10px}
+.bar{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:.9rem}.bar .l{width:120px}.bar .t{flex:1;background:var(--bd);border-radius:6px}.bar i{display:block;height:12px;border-radius:6px;background:var(--ac)}
+table{border-collapse:collapse;font-size:.85rem;width:100%}td,th{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}
+@media(max-width:600px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>🔬 Skin Lesion K-means Demo</h1>
+<p class="sub">Upload a skin photo and K-means clustering will separate the lesion from the surrounding skin.</p>
+<div class="warn">Educational demo only. It is not a medical device and cannot diagnose anything. See a doctor about any skin concern. Images stay in your browser and are never uploaded.</div>
+
+<div class="card">
+  <div id="drop">Drop an image here, or tap to choose one</div>
+  <input id="file" type="file" accept="image/*" class="hidden">
+  <div class="row">
+    <label>Clusters (k): <b id="kv">3</b> <input id="k" type="range" min="2" max="5" value="3"></label>
+    <label><input type="checkbox" id="auto" checked> Auto-pick k</label>
+    <label><input type="checkbox" id="hair" checked> Remove hair</label>
+    <button id="sample" class="alt">Try a sample image</button>
+  </div>
+</div>
+
+<div id="out" class="hidden">
+  <div class="card"><div class="grid">
+    <figure><canvas id="c0"></canvas><figcaption>Original (pre-processed)</figcaption></figure>
+    <figure><canvas id="c1"></canvas><figcaption>K-means segments</figcaption></figure>
+    <figure><canvas id="c2"></canvas><figcaption>Detected lesion</figcaption></figure>
+  </div></div>
+  <div class="card">
+    <p id="verdict"></p>
+    <div class="stats" id="stats"></div>
+    <p id="legend" style="margin:12px 0 0;font-size:.85rem;color:var(--mut)"></p>
+  </div>
+  <div class="card"><h2>Prototype similarity</h2><p class="mut">Distance from this lesion to three hand-set illustrative profiles (shape, colour, size, lightness). Not a trained model.</p><div id="bars"></div></div>
+  <div class="card"><h2>Colour space (a* vs b*)</h2><p class="mut">Each dot is a pixel coloured by its cluster. Rings mark cluster centres; the large ring is the lesion.</p><canvas id="sc" width="520" height="300" style="width:100%;max-width:520px;height:auto"></canvas></div>
+  <div class="card"><h2>Compared images</h2><p class="mut">Each image you analyse is added here so you can compare them.</p><div style="overflow-x:auto"><table id="hist"></table></div></div>
+</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let src = null, srcName = 'sample', hist = new Map();
+
+// ---------- input handling
+$('drop').onclick = () => $('file').click();
+$('file').onchange = e => e.target.files[0] && loadFile(e.target.files[0]);
+['dragover','dragenter'].forEach(t => $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.add('over'); }));
+['dragleave','drop'].forEach(t => $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
+$('drop').addEventListener('drop', e => e.dataTransfer.files[0] && loadFile(e.dataTransfer.files[0]));
+$('k').oninput = () => { $('auto').checked = false; $('kv').textContent = $('k').value; if (src) run(); };
+$('auto').onchange = $('hair').onchange = () => { if (src) run(); };
+$('sample').onclick = () => { src = makeSample(); srcName = 'sample'; run(); };
+
+function loadFile(f) {
+  srcName = f.name;
+  const r = new FileReader();
+  r.onload = () => { const i = new Image(); i.onload = () => { src = i; run(); }; i.src = r.result; };
+  r.readAsDataURL(f);
+}
+function makeSample() {
+  const c = document.createElement('canvas'); c.width = c.height = 220;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgb(222,178,150)'; g.fillRect(0, 0, 220, 220);
+  g.filter = 'blur(3px)';
+  g.fillStyle = 'rgb(105,62,45)'; g.beginPath(); g.ellipse(110, 110, 52, 38, 0.4, 0, 7); g.fill();
+  g.fillStyle = 'rgb(60,35,28)'; g.beginPath(); g.ellipse(100, 108, 26, 20, 0.3, 0, 7); g.fill();
+  g.filter = 'none'; g.strokeStyle = 'rgb(40,28,22)'; g.lineWidth = 1.6;   // fake hairs
+  for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(0, 20 + i * 35); g.bezierCurveTo(70, i * 30, 150, 60 + i * 25, 220, 10 + i * 38); g.stroke(); }
+  return c;
+}
+
+// ---------- colour + k-means
+function rgb2lab(r, g, b) {
+  const f = v => { v /= 255; return v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92; };
+  const R = f(r), G = f(g), B = f(b);
+  const X = (R * .4124 + G * .3576 + B * .1805) / .95047, Y = R * .2126 + G * .7152 + B * .0722, Z = (R * .0193 + G * .1192 + B * .9505) / 1.08883;
+  const h = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  return [116 * h(Y) - 16, 500 * (h(X) - h(Y)), 200 * (h(Y) - h(Z))];
+}
+function rng(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function kmeans(D, n, k) {
+  const rand = rng(7), C = new Float32Array(k * 3), lab = new Int32Array(n);
+  let p = Math.floor(rand() * n); C.set(D.subarray(p * 3, p * 3 + 3), 0);
+  const dist = new Float32Array(n);
+  for (let c = 1; c < k; c++) {                      // k-means++ init
+    let tot = 0;
+    for (let i = 0; i < n; i++) {
+      let m = 1e12;
+      for (let j = 0; j < c; j++) { const d = (D[i*3]-C[j*3])**2 + (D[i*3+1]-C[j*3+1])**2 + (D[i*3+2]-C[j*3+2])**2; if (d < m) m = d; }
+      dist[i] = m; tot += m;
+    }
+    let r = rand() * tot, i = 0; while (i < n - 1 && (r -= dist[i]) > 0) i++;
+    C.set(D.subarray(i * 3, i * 3 + 3), c * 3);
+  }
+  for (let it = 0; it < 25; it++) {
+    let moved = false; const S = new Float64Array(k * 3), N = new Int32Array(k);
+    for (let i = 0; i < n; i++) {
+      let b = 0, m = 1e12;
+      for (let j = 0; j < k; j++) { const d = (D[i*3]-C[j*3])**2 + (D[i*3+1]-C[j*3+1])**2 + (D[i*3+2]-C[j*3+2])**2; if (d < m) { m = d; b = j; } }
+      if (lab[i] !== b) { lab[i] = b; moved = true; }
+      S[b*3] += D[i*3]; S[b*3+1] += D[i*3+1]; S[b*3+2] += D[i*3+2]; N[b]++;
+    }
+    for (let j = 0; j < k; j++) if (N[j]) for (let q = 0; q < 3; q++) C[j*3+q] = S[j*3+q] / N[j];
+    if (!moved) break;
+  }
+  return { lab, C };
+}
+
+// ---------- advanced helpers
+function morph(a, w, h, r, mx) {   // separable max/min filter
+  const t = new Uint8Array(a.length), o = new Uint8Array(a.length), f = mx ? Math.max : Math.min;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = mx ? 0 : 255; for (let d = -r; d <= r; d++) v = f(v, a[y*w + Math.min(w-1, Math.max(0, x+d))]); t[y*w+x] = v; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = mx ? 0 : 255; for (let d = -r; d <= r; d++) v = f(v, t[Math.min(h-1, Math.max(0, y+d))*w + x]); o[y*w+x] = v; }
+  return o;
+}
+function removeHair(id, w, h) {    // morphological closing fills thin dark strands
+  const d = id.data, n = w * h;
+  const ch = [0, 1, 2].map(q => { const a = new Uint8Array(n); for (let i = 0; i < n; i++) a[i] = d[i*4+q]; return a; });
+  const cl = ch.map(a => morph(morph(a, w, h, 4, true), w, h, 4, false));
+  for (let i = 0; i < n; i++) if ((cl[0][i] + cl[1][i] + cl[2][i] - ch[0][i] - ch[1][i] - ch[2][i]) / 3 > 12) for (let q = 0; q < 3; q++) d[i*4+q] = cl[q][i];
+}
+function silh(D, lab, n, k) {      // silhouette score on a pixel subsample
+  const st = Math.max(1, Math.floor(n / 250)), S = []; for (let i = 0; i < n; i += st) S.push(i);
+  let tot = 0, cnt = 0;
+  for (const i of S) {
+    const sum = new Float64Array(k), c = new Int32Array(k);
+    for (const j of S) if (j !== i) { sum[lab[j]] += Math.hypot(D[i*3]-D[j*3], D[i*3+1]-D[j*3+1], D[i*3+2]-D[j*3+2]); c[lab[j]]++; }
+    const own = lab[i]; if (!c[own]) continue;
+    const a = sum[own] / c[own]; let b = 1e9;
+    for (let q = 0; q < k; q++) if (q !== own && c[q]) b = Math.min(b, sum[q] / c[q]);
+    if (b < 1e9) { tot += (b - a) / Math.max(a, b); cnt++; }
+  }
+  return cnt ? tot / cnt : 0;
+}
+function largestBlob(lab, les, w, h) {   // keep only the biggest connected lesion region
+  const n = w * h, m = new Uint8Array(n), seen = new Uint8Array(n); let best = [];
+  for (let i = 0; i < n; i++) m[i] = lab[i] === les ? 1 : 0;
+  for (let s = 0; s < n; s++) {
+    if (!m[s] || seen[s]) continue;
+    const comp = [s], st = [s]; seen[s] = 1;
+    while (st.length) { const i = st.pop(), x = i % w, y = (i / w) | 0;
+      for (const j of [x > 0 ? i-1 : -1, x < w-1 ? i+1 : -1, y > 0 ? i-w : -1, y < h-1 ? i+w : -1]) if (j >= 0 && m[j] && !seen[j]) { seen[j] = 1; comp.push(j); st.push(j); } }
+    if (comp.length > best.length) best = comp;
+  }
+  m.fill(0); for (const i of best) m[i] = 1; return m;
+}
+function drawScatter(D, lab, n, rs, C, k, les) {
+  const c = $('sc'), g = c.getContext('2d'), W = c.width, H = c.height, p = 30, cs = getComputedStyle(document.documentElement);
+  g.clearRect(0, 0, W, H);
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (let i = 0; i < n; i++) { x0 = Math.min(x0, D[i*3+1]); x1 = Math.max(x1, D[i*3+1]); y0 = Math.min(y0, D[i*3+2]); y1 = Math.max(y1, D[i*3+2]); }
+  const X = v => p + (v - x0) / (x1 - x0 + 1e-6) * (W - 2*p), Y = v => H - p - (v - y0) / (y1 - y0 + 1e-6) * (H - 2*p), st = Math.max(1, Math.floor(n / 1500));
+  g.globalAlpha = .7;
+  for (let i = 0; i < n; i += st) { const r = rs[lab[i]]; g.fillStyle = `rgb(${r[0]/r[3]|0},${r[1]/r[3]|0},${r[2]/r[3]|0})`; g.fillRect(X(D[i*3+1]), Y(D[i*3+2]), 3, 3); }
+  g.globalAlpha = 1; g.lineWidth = 2; g.strokeStyle = cs.getPropertyValue('--fg').trim();
+  for (let j = 0; j < k; j++) { g.beginPath(); g.arc(X(C[j*3+1]), Y(C[j*3+2]), j === les ? 9 : 5, 0, 7); g.stroke(); }
+  g.fillStyle = cs.getPropertyValue('--mut').trim(); g.font = '12px system-ui';
+  g.fillText('a* (green to red)', W/2 - 45, H - 8);
+  g.save(); g.translate(12, H/2 + 45); g.rotate(-Math.PI/2); g.fillText('b* (blue to yellow)', 0, 0); g.restore();
+}
+
+// ---------- main pipeline
+function run() {
+  let k = +$('k').value;
+  const sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
+  const s = Math.min(1, 180 / Math.max(sw, sh)), w = Math.round(sw * s), h = Math.round(sh * s), n = w * h;
+  const c0 = $('c0'); c0.width = w; c0.height = h;
+  const g0 = c0.getContext('2d'); g0.drawImage(src, 0, 0, w, h);
+  const id0 = g0.getImageData(0, 0, w, h);
+  if ($('hair').checked) { removeHair(id0, w, h); g0.putImageData(id0, 0, 0); }
+  const px = id0.data;
+  const D = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) D.set(rgb2lab(px[i*4], px[i*4+1], px[i*4+2]), i * 3);
+  let best = null;
+  if ($('auto').checked) {   // pick k (2-5) with the best silhouette score
+    let bs = -2;
+    for (let kk = 2; kk <= 5; kk++) { const r = kmeans(D, n, kk), s = silh(D, r.lab, n, kk); if (s > bs) { bs = s; best = r; k = kk; } }
+    $('k').value = k; $('kv').textContent = k;
+  }
+  const { lab, C } = best || kmeans(D, n, k);
+  const sil = silh(D, lab, n, k);
+
+  // mean RGB per cluster + lesion = darkest (lowest L) cluster
+  const rs = Array.from({ length: k }, () => [0, 0, 0, 0]);
+  for (let i = 0; i < n; i++) { const r = rs[lab[i]]; r[0] += px[i*4]; r[1] += px[i*4+1]; r[2] += px[i*4+2]; r[3]++; }
+  let les = 0; for (let j = 1; j < k; j++) if (C[j*3] < C[les*3]) les = j;
+
+  // segmented + overlay canvases
+  const c1 = $('c1'), c2 = $('c2'); c1.width = c2.width = w; c1.height = c2.height = h;
+  const i1 = new ImageData(w, h), i2 = new ImageData(w, h), mask = largestBlob(lab, les, w, h);
+  for (let i = 0; i < n; i++) {
+    const r = rs[lab[i]], m = mask[i] === 1;
+    i1.data.set([r[0]/r[3], r[1]/r[3], r[2]/r[3], 255], i * 4);
+    i2.data.set(m ? [px[i*4]*.5+127, px[i*4+1]*.5, px[i*4+2]*.5, 255] : [px[i*4], px[i*4+1], px[i*4+2], 255], i * 4);
+  }
+  // outline
+  let per = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; if (!mask[i]) continue;
+    if (x === 0 || y === 0 || x === w-1 || y === h-1 || !mask[i-1] || !mask[i+1] || !mask[i-w] || !mask[i+w]) { per++; i2.data.set([0, 255, 0, 255], i * 4); }
+  }
+  c1.getContext('2d').putImageData(i1, 0, 0); c2.getContext('2d').putImageData(i2, 0, 0);
+
+  // features
+  let A = 0, cx = 0, cy = 0, sum = [0, 0, 0], sq = [0, 0, 0];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (mask[i]) { A++; cx += x; cy += y; for (let q = 0; q < 3; q++) { const v = D[i*3+q]; sum[q] += v; sq[q] += v*v; } } }
+  if (A < 20) { $('verdict').textContent = 'No clear lesion found. Try a closer, evenly lit photo or change k.'; $('stats').innerHTML = ''; $('legend').innerHTML = ''; $('out').classList.remove('hidden'); return; }
+  cx /= A; cy /= A;
+  let mm = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const mx = Math.round(2*cx - x), my = Math.round(2*cy - y), a = mask[y*w+x];
+    const v = mx >= 0 && mx < w ? mask[y*w+mx] : 0, hh = my >= 0 && my < h ? mask[my*w+x] : 0;
+    mm += (a !== v) + (a !== hh);
+  }
+  const area = A / n * 100, asym = Math.min(1, mm / (4 * A));
+  const circ = Math.min(1, 4 * Math.PI * A / (per * per));
+  const sd = [0, 1, 2].map(q => Math.sqrt(Math.max(0, sq[q]/A - (sum[q]/A)**2))), colVar = (sd[0] + sd[1] + sd[2]) / 3;
+  const meanL = sum[0] / A;
+  let tex = 0;   // texture roughness = mean L* gradient inside lesion
+  for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) { const i = y * w + x; if (mask[i]) tex += (Math.abs(D[i*3] - D[i*3+3]) + Math.abs(D[i*3] - D[(i+w)*3])) / 2; }
+  tex /= A;
+  const fv = [asym, circ, Math.min(colVar / 15, 1), Math.min(area / 30, 1), meanL / 100];
+  const P = { 'Nevus-like': [.08, .85, .25, .2, .35], 'Melanoma-like': [.35, .45, .7, .5, .2], 'Eczema-like': [.3, .5, .3, .7, .6] };
+  const sc = Object.entries(P).map(([nm, p]) => [nm, Math.exp(-fv.reduce((s, v, q) => s + (v - p[q]) ** 2, 0) / 0.18)]);
+  const tot = sc.reduce((s, x) => s + x[1], 0) || 1; sc.sort((x, y) => y[1] - x[1]);
+  $('bars').innerHTML = sc.map(([nm, v]) => `<div class="bar"><span class="l">${nm}</span><div class="t"><i style="width:${(v/tot*100).toFixed(0)}%"></i></div><b>${(v/tot*100).toFixed(0)}%</b></div>`).join('');
+
+  // simple ABCD-inspired rule score
+  const flags = [];
+  if (asym > 0.2) flags.push('asymmetric shape');
+  if (circ < 0.55) flags.push('irregular border');
+  if (colVar > 9) flags.push('uneven colour');
+  if (area > 15) flags.push('large area');
+  const level = flags.length <= 1 ? 'Few warning-style features' : flags.length === 2 ? 'Some warning-style features' : 'Many warning-style features';
+  $('verdict').innerHTML = `<b>${level}</b>${flags.length ? ' — ' + flags.join(', ') : ''}. This is a rule-of-thumb readout, not a diagnosis.`;
+  const st = (v, l) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`;
+  $('stats').innerHTML = st(area.toFixed(1) + '%', 'Lesion area of image') + st(asym.toFixed(2), 'Asymmetry (0 = symmetric)') + st(circ.toFixed(2), 'Border regularity (1 = round)') + st(colVar.toFixed(1), 'Colour variation') + st(meanL.toFixed(0), 'Lesion lightness (L*)') + st(k, 'Clusters used') + st(sil.toFixed(2), 'Silhouette (cluster quality)') + st(tex.toFixed(1), 'Texture roughness');
+  $('legend').innerHTML = rs.map((r, j) => `<span style="margin-right:12px"><span class="sw" style="background:rgb(${r[0]/r[3]|0},${r[1]/r[3]|0},${r[2]/r[3]|0})"></span>${j === les ? 'lesion' : 'skin/other'} ${(r[3]/n*100).toFixed(0)}%</span>`).join('');
+  drawScatter(D, lab, n, rs, C, k, les);
+  hist.set(srcName, [srcName, k, area.toFixed(1) + '%', asym.toFixed(2), circ.toFixed(2), colVar.toFixed(1), sc[0][0]]);
+  $('hist').innerHTML = '<tr><th>Image</th><th>k</th><th>Area</th><th>Asym.</th><th>Border</th><th>Colour</th><th>Best match</th></tr>' + [...hist.values()].map(r => '<tr>' + r.map(v => `<td>${String(v).replace(/</g, '&lt;')}</td>`).join('') + '</tr>').join('');
+  $('out').classList.remove('hidden');
+}
+</script>
+</body>
+</html>
